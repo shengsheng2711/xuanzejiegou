@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>选择结构 · 双视图 + 友好练习</title>
+    <style>
+        body { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f0f4f8; padding: 20px; }
+        .container { max-width: 720px; margin: auto; background: white; border-radius: 20px; padding: 20px; box-shadow: 0 8px 20px rgba(0,0,0,0.05); }
+        button { padding: 10px 20px; border-radius: 20px; border: none; background: #2c3e50; color: white; font-weight: bold; cursor: pointer; margin: 5px; }
+        button:hover { background: #1e2b37; }
+        select, input { padding: 8px 12px; border-radius: 10px; border: 1px solid #ccc; margin: 5px; }
+        .mode-tab { background: #e0e7ef; color: #2c3e50; padding: 8px 16px; border-radius: 20px; margin-right: 5px; cursor: pointer; border: none; }
+        .mode-tab.active { background: #2c3e50; color: white; }
+        .block { display: flex; align-items: center; border-radius: 8px; padding: 8px 12px; margin: 4px 0; color: white; position: relative; }
+        .block::before { content: ''; width: 10px; height: 10px; background: white; border-radius: 50%; position: absolute; left: -5px; border: 2px solid #333; }
+        .sensing { background: #5CB1D6; } .control { background: #FFAB19; } .looks { background: #9B59B6; } .variable { background: #FF8C1A; }
+        .indent1 { margin-left: 25px; }
+        .highlight { border: 3px solid #facc15; box-shadow: 0 0 10px #facc15; }
+        .code-line { padding: 4px 8px; margin: 2px 0; background: #1e293b; color: #ddd; font-family: monospace; border-left: 4px solid transparent; }
+        .code-line.highlight { background: #fde047; color: #0f172a; border-left-color: #f59e0b; }
+        .output-box { background: #f9fafb; padding: 10px; border-radius: 10px; border: 1px solid #e2e8f0; }
+        .feedback { background: #fff7ed; padding: 10px; border-radius: 10px; border: 1px solid #fed7aa; margin-top: 10px; }
+        textarea { width: 100%; min-height: 120px; font-family: monospace; padding: 10px; border-radius: 10px; border: 1px solid #cbd5e1; resize: vertical; }
+        .info { background: #e0f2fe; padding: 8px 12px; border-radius: 8px; margin: 8px 0; color: #0c4a6e; }
+        .debug { background: #fef3c7; padding: 8px; border-radius: 8px; font-size: 0.85em; margin: 8px 0; color: #92400e; word-break: break-all; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>🧩 积木 + 🐍 代码双视图 <small>if-elif-else</small></h2>
+    <div>
+        <button id="demoTab" class="mode-tab active">📖 演示模式</button>
+        <button id="practiceTab" class="mode-tab">✏️ 练习模式</button>
+    </div>
+
+    <!-- 演示模式 -->
+    <div id="demoPanel">
+        <select id="exampleSelect">
+            <option value="0">📘 成绩判断 (if-else)</option>
+            <option value="1">🔢 奇偶数判断 (if-else)</option>
+            <option value="2">🎬 电影票价 (if-elif-else)</option>
+        </select>
+        <input type="number" id="inputValue" value="85" placeholder="输入数值">
+        <button id="runDemoBtn">▶ 执行</button>
+        <button id="resetDemoBtn">↺ 重置</button>
+        <div style="display: flex; gap: 15px; margin-top: 15px; flex-wrap: wrap;">
+            <div style="flex:1; min-width: 200px; background: #fef9e7; padding: 10px; border-radius: 12px;">
+                <strong>🧱 Scratch 积木</strong>
+                <div id="scratchArea"></div>
+            </div>
+            <div style="flex:1; min-width: 200px; background: #1e293b; padding: 10px; border-radius: 12px; color: #cbd5e1;">
+                <strong>🐍 Python 代码</strong>
+                <div id="pythonArea"></div>
+            </div>
+        </div>
+        <div class="output-box">
+            📌 输出：<span id="outputText">—</span>
+            <span id="varDisplay" style="margin-left: 15px;"></span>
+        </div>
+    </div>
+
+    <!-- 练习模式 -->
+    <div id="practicePanel" style="display: none;">
+        <select id="taskSelect">
+            <option value="0">📘 任务：成绩判断</option>
+            <option value="1">🔢 任务：奇偶数判断</option>
+            <option value="2">🎬 任务：电影票价</option>
+        </select>
+        <div style="background: #f1f5f9; padding: 10px; border-radius: 8px; margin: 10px 0;">
+            <strong id="taskDesc">请编写程序...</strong>
+        </div>
+        <textarea id="studentCode" rows="6" placeholder="在这里输入你的代码..."></textarea>
+        <button id="checkBtn">✅ 检查代码</button>
+        <button id="hintBtn">💡 显示答案</button>
+        <button id="resetTemplateBtn">🔄 重置模板</button>
+        <div class="feedback" id="feedbackBox"></div>
+        <div class="debug" id="debugBox" style="display:none;"></div>
+    </div>
+</div>
+
+<script>
+    // ========== 演示数据 ==========
+    const examples = [
+        {
+            scratch: [
+                { text:'询问「你的分数？」并等待', type:'sensing' },
+                { text:'如果 回答 ≥ 60 那么', type:'control' },
+                { text:'说「及格」', type:'looks', indent:1 },
+                { text:'否则', type:'control' },
+                { text:'说「不及格」', type:'looks', indent:1 }
+            ],
+            python: [
+                'score = int(input("请输入分数："))',
+                'if score >= 60:',
+                '    print("及格")',
+                'else:',
+                '    print("不及格")'
+            ],
+            run: (v) => {
+                let s = parseInt(v), out, blocks=[0], lines=[0];
+                if (isNaN(s)) return { out:'⚠️ 请输入数字', blocks:[], lines:[] };
+                if (s >= 60) { out='及格'; blocks.push(1,2); lines.push(1,2); }
+                else { out='不及格'; blocks.push(1,3,4); lines.push(1,3,4); }
+                return { out, blocks, lines, vars: { score: s } };
+            }
+        },
+        {
+            scratch: [
+                { text:'询问「输入一个整数」并等待', type:'sensing' },
+                { text:'如果 回答 ÷ 2 余数 = 0 那么', type:'control' },
+                { text:'说「偶数」', type:'looks', indent:1 },
+                { text:'否则', type:'control' },
+                { text:'说「奇数」', type:'looks', indent:1 }
+            ],
+            python: [
+                'num = int(input("请输入一个整数："))',
+                'if num % 2 == 0:',
+                '    print("偶数")',
+                'else:',
+                '    print("奇数")'
+            ],
+            run: (v) => {
+                let n = parseInt(v), out, blocks=[0], lines=[0];
+                if (isNaN(n)) return { out:'⚠️ 请输入整数', blocks:[], lines:[] };
+                if (n % 2 === 0) { out='偶数'; blocks.push(1,2); lines.push(1,2); }
+                else { out='奇数'; blocks.push(1,3,4); lines.push(1,3,4); }
+                return { out, blocks, lines, vars: { num: n } };
+            }
+        },
+        {
+            scratch: [
+                { text:'询问「你的年龄？」并等待', type:'sensing' },
+                { text:'如果 回答 < 6 那么', type:'control' },
+                { text:'将 票价 设为 0', type:'variable', indent:1 },
+                { text:'否则 如果 回答 < 18 那么', type:'control' },
+                { text:'将 票价 设为 10', type:'variable', indent:1 },
+                { text:'否则', type:'control' },
+                { text:'将 票价 设为 20', type:'variable', indent:1 },
+                { text:'说「票价：」和 票价', type:'looks' }
+            ],
+            python: [
+                'age = int(input("请输入年龄："))',
+                'if age < 6:',
+                '    price = 0',
+                'elif age < 18:',
+                '    price = 10',
+                'else:',
+                '    price = 20',
+                'print("票价：", price)'
+            ],
+            run: (v) => {
+                let a = parseInt(v), price, blocks=[0], lines=[0], out;
+                if (isNaN(a)) return { out:'⚠️ 请输入年龄', blocks:[], lines:[] };
+                if (a < 6) { price=0; blocks.push(1,2,7); lines.push(1,2,7); out='票价：0'; }
+                else if (a < 18) { price=10; blocks.push(1,3,4,7); lines.push(1,3,4,7); out='票价：10'; }
+                else { price=20; blocks.push(1,3,5,6,7); lines.push(1,3,5,6,7); out='票价：20'; }
+                return { out, blocks, lines, vars: { age: a, price: price } };
+            }
+        }
+    ];
+
+    // ========== 练习任务（关键片段带标准空格） ==========
+    const tasks = [
+        {
+            desc: "输入一个分数，如果 ≥60 输出“及格”，否则输出“不及格”。",
+            template: `score = int(input("请输入分数："))
+if score >= 60:
+    print("      ")  # 替换为正确文字
+else:
+    print("      ")`,
+            answer: `score = int(input("请输入分数："))
+if score >= 60:
+    print("及格")
+else:
+    print("不及格")`,
+            required: ['if score >= 60:', 'else:', 'print("及格")', 'print("不及格")']
+        },
+        {
+            desc: "输入一个整数，如果能被2整除输出“偶数”，否则输出“奇数”。",
+            template: `num = int(input("请输入一个整数："))
+if num % 2 == 0:
+    print("    ")  # 补全
+else:
+    print("    ")`,
+            answer: `num = int(input("请输入一个整数："))
+if num % 2 == 0:
+    print("偶数")
+else:
+    print("奇数")`,
+            required: ['if num % 2 == 0:', 'else:', 'print("偶数")', 'print("奇数")']
+        },
+        {
+            desc: "输入年龄，<6 输出“免费”，6≤年龄<18 输出“10元”，≥18 输出“20元”。",
+            template: `age = int(input("请输入年龄："))
+if age < 6:
+    print("    ")  # 补全
+elif age < 18:
+    print("    ")
+else:
+    print("    ")`,
+            answer: `age = int(input("请输入年龄："))
+if age < 6:
+    print("免费")
+elif age < 18:
+    print("10元")
+else:
+    print("20元")`,
+            required: ['if age < 6:', 'elif age < 18:', 'else:', 'print("免费")', 'print("10元")', 'print("20元")']
+        }
+    ];
+
+    // 安全归一化：只用于比较，保留用户可读的原始片段
+    function normalizeForComparison(str) {
+        // 1. 去掉注释
+        str = str.replace(/#.*$/gm, '');
+        // 2. 中文标点转英文
+        str = str.replace(/（/g, '(').replace(/）/g, ')');
+        str = str.replace(/“/g, '"').replace(/”/g, '"');
+        str = str.replace(/‘/g, "'").replace(/’/g, "'");
+        str = str.replace(/：/g, ':').replace(/；/g, ';').replace(/，/g, ',');
+        // 3. 移除所有空白字符（空格、制表符、换行等）
+        str = str.replace(/[\\s\\u3000]/g, '');
+        // 4. 统一小写
+        return str.toLowerCase();
+    }
+
+    // DOM 元素
+    const demoTab = document.getElementById('demoTab');
+    const practiceTab = document.getElementById('practiceTab');
+    const demoPanel = document.getElementById('demoPanel');
+    const practicePanel = document.getElementById('practicePanel');
+    const exampleSelect = document.getElementById('exampleSelect');
+    const inputValue = document.getElementById('inputValue');
+    const runDemoBtn = document.getElementById('runDemoBtn');
+    const resetDemoBtn = document.getElementById('resetDemoBtn');
+    const scratchArea = document.getElementById('scratchArea');
+    const pythonArea = document.getElementById('pythonArea');
+    const outputText = document.getElementById('outputText');
+    const varDisplay = document.getElementById('varDisplay');
+    const taskSelect = document.getElementById('taskSelect');
+    const taskDesc = document.getElementById('taskDesc');
+    const studentCode = document.getElementById('studentCode');
+    const checkBtn = document.getElementById('checkBtn');
+    const hintBtn = document.getElementById('hintBtn');
+    const resetTemplateBtn = document.getElementById('resetTemplateBtn');
+    const feedbackBox = document.getElementById('feedbackBox');
+    const debugBox = document.getElementById('debugBox');
+
+    let currentExample = 0;
+
+    function renderScratch(idx) {
+        let html = '';
+        examples[idx].scratch.forEach((b, i) => {
+            let cls = b.type + (b.indent ? ' indent'+b.indent : '');
+            html += `<div class="block ${cls}" id="block-${i}">${b.text}</div>`;
+        });
+        scratchArea.innerHTML = html;
+    }
+    function renderPython(idx) {
+        let html = '';
+        examples[idx].python.forEach((line, i) => {
+            html += `<div class="code-line" id="line-${i}">${i+1}. ${line.replace(/ /g, '&nbsp;')}</div>`;
+        });
+        pythonArea.innerHTML = html;
+    }
+    function clearHighlights() {
+        document.querySelectorAll('.block.highlight').forEach(el => el.classList.remove('highlight'));
+        document.querySelectorAll('.code-line.highlight').forEach(el => el.classList.remove('highlight'));
+    }
+    function runDemo() {
+        const ex = examples[currentExample];
+        const val = inputValue.value.trim();
+        if (val === '') { alert('请输入数值'); return; }
+        const result = ex.run(val);
+        clearHighlights();
+        result.blocks.forEach(i => { let el = document.getElementById('block-'+i); if (el) el.classList.add('highlight'); });
+        result.lines.forEach(i => { let el = document.getElementById('line-'+i); if (el) el.classList.add('highlight'); });
+        outputText.textContent = result.out;
+        if (result.vars) {
+            let str = '';
+            for (let [k,v] of Object.entries(result.vars)) str += `${k}=${v} `;
+            varDisplay.textContent = '🔹 ' + str;
+        } else varDisplay.textContent = '';
+    }
+    function resetDemo() { clearHighlights(); outputText.textContent='—'; varDisplay.textContent=''; }
+    function changeExample() {
+        currentExample = parseInt(exampleSelect.value);
+        renderScratch(currentExample);
+        renderPython(currentExample);
+        resetDemo();
+    }
+
+    function updateTask() {
+        const idx = parseInt(taskSelect.value);
+        taskDesc.textContent = tasks[idx].desc;
+        studentCode.value = tasks[idx].template;
+        feedbackBox.innerHTML = '';
+        debugBox.style.display = 'none';
+    }
+
+    function checkCode() {
+        const idx = parseInt(taskSelect.value);
+        const originalCode = studentCode.value;
+        const task = tasks[idx];
+        const normalizedCode = normalizeForComparison(originalCode);
+
+        const missing = [];
+        task.required.forEach(frag => {
+            const fragNorm = normalizeForComparison(frag);
+            if (!normalizedCode.includes(fragNorm)) {
+                // 直接显示原始的需要片段（带空格的标准形式）
+                missing.push(frag);
+            }
+        });
+
+        let html = '';
+        if (missing.length > 0) {
+            html += '<div style="color: #991b1b;">❌ 缺少以下关键内容：</div>';
+            missing.forEach(m => html += `<div style="margin-left:10px;">• <code>${m}</code></div>`);
+            html += '<div class="info">💡 提示：请确保条件语句使用<b>英文冒号</b>和<b>英文引号</b>，print 里的文字与要求完全一致（空格不影响）。</div>';
+        } else {
+            html += '<div style="color: #166534;">✅ 完美！你的代码通过了所有检查。</div>';
+        }
+
+        // 调试信息（可选，显示归一化代码和匹配情况）
+        let debugHtml = '<strong>🔍 调试信息（仅供查看）：</strong><br>';
+        debugHtml += '归一化后的代码（去掉了所有空格）：<div style="word-break:break-all;">' + normalizedCode + '</div>';
+        debugHtml += '期望包含的片段（归一化后）：' + task.required.map(f => '<code>' + normalizeForComparison(f) + '</code>').join('、');
+
+        feedbackBox.innerHTML = html;
+        debugBox.innerHTML = debugHtml;
+        debugBox.style.display = 'block';
+    }
+
+    function showHint() {
+        const idx = parseInt(taskSelect.value);
+        feedbackBox.innerHTML = '<div style="color: #1e40af;">📌 参考答案：<br><pre>' + tasks[idx].answer + '</pre></div>';
+        debugBox.style.display = 'none';
+    }
+
+    function resetTemplate() { updateTask(); }
+
+    // 事件绑定
+    demoTab.addEventListener('click', ()=>{
+        demoPanel.style.display = 'block';
+        practicePanel.style.display = 'none';
+        demoTab.classList.add('active');
+        practiceTab.classList.remove('active');
+    });
+    practiceTab.addEventListener('click', ()=>{
+        practicePanel.style.display = 'block';
+        demoPanel.style.display = 'none';
+        practiceTab.classList.add('active');
+        demoTab.classList.remove('active');
+        updateTask();
+        setTimeout(() => studentCode.focus(), 100);
+    });
+    exampleSelect.addEventListener('change', changeExample);
+    runDemoBtn.addEventListener('click', runDemo);
+    resetDemoBtn.addEventListener('click', resetDemo);
+    taskSelect.addEventListener('change', updateTask);
+    checkBtn.addEventListener('click', checkCode);
+    hintBtn.addEventListener('click', showHint);
+    resetTemplateBtn.addEventListener('click', resetTemplate);
+
+    studentCode.addEventListener('focus', () => {
+        studentCode.readOnly = false;
+        studentCode.disabled = false;
+    });
+
+    // 初始化
+    renderScratch(0);
+    renderPython(0);
+    updateTask();
+</script>
+</body>
+</html>
